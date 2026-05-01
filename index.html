@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#FF6B1A" />
+<title>Concrete Scheduler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F5F1E8;
+    --paper-2: #EAE4D5;
+    --ink: #1A1814;
+    --ink-2: #4A4540;
+    --ink-3: #80796E;
+    --line: #2A2620;
+    --orange: #FF6B1A;
+    --orange-dark: #C24E0E;
+    --green: #2D6B3F;
+    --green-bg: #D4E5D8;
+    --blue: #1E5A8C;
+    --blue-bg: #CFDFEC;
+    --red: #B83229;
+    --red-bg: #F2D4D1;
+    --amber: #8B5A0E;
+    --amber-bg: #F2E1C0;
+    --purple: #5D3A8C;
+    --purple-bg: #DBD0E8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--paper); color: var(--ink); font-family: 'Manrope', sans-serif; -webkit-font-smoothing: antialiased; }
+  body { min-height: 100vh; padding: 20px 16px 80px; }
+
+  .bg-grid {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(26,24,20,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(26,24,20,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  .container { max-width: 760px; margin: 0 auto; }
+
+  /* HEADER */
+  .header {
+    border: 2px solid var(--line);
+    background: var(--ink);
+    color: var(--paper);
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    position: relative;
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    top: 6px; left: 6px; right: -6px; bottom: -6px;
+    border: 2px solid var(--line);
+    z-index: -1;
+    background: var(--orange);
+  }
+  .header-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--orange);
+    margin-bottom: 4px;
+  }
+  .header h1 {
+    font-family: 'Anton', sans-serif;
+    font-size: 38px;
+    line-height: 0.95;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+  .header p {
+    font-size: 13px;
+    color: rgba(245,241,232,0.75);
+    margin-top: 6px;
+    max-width: 480px;
+  }
+
+  /* TABS */
+  .tabs {
+    display: flex;
+    gap: 0;
+    margin-bottom: 24px;
+    border: 2px solid var(--line);
+    background: var(--paper-2);
+    overflow: hidden;
+  }
+  .tab {
+    flex: 1;
+    padding: 12px 8px;
+    border: none;
+    background: transparent;
+    font-family: 'Manrope', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    color: var(--ink-2);
+    border-right: 2px solid var(--line);
+    transition: background 0.12s;
+  }
+  .tab:last-child { border-right: none; }
+  .tab.active { background: var(--ink); color: var(--paper); }
+  .tab:not(.active):hover { background: var(--paper); }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* CARDS */
+  .card {
+    border: 2px solid var(--line);
+    background: var(--paper-2);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1.5px dashed var(--ink-3);
+  }
+  .card-num {
+    width: 26px; height: 26px;
+    background: var(--ink);
+    color: var(--orange);
+    font-family: 'Anton', sans-serif;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .card-title {
+    font-family: 'Anton', sans-serif;
+    font-size: 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+  }
+
+  /* FORM */
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .form-row.single { grid-template-columns: 1fr; }
+  @media (max-width: 480px) { .form-row { grid-template-columns: 1fr; } }
+  label {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    margin-bottom: 5px;
+  }
+  input[type="text"], input[type="date"], select, textarea {
+    width: 100%;
+    border: 2px solid var(--line);
+    background: var(--paper);
+    padding: 11px 12px;
+    font-family: 'Manrope', sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    border-radius: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  textarea { resize: vertical; min-height: 60px; font-family: 'Manrope', sans-serif; }
+  input:focus, select:focus, textarea:focus { outline: none; background: #FFF; box-shadow: 4px 4px 0 var(--ink); transform: translate(-2px, -2px); }
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%231A1814' d='M6 8L0 0h12z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 32px;
+  }
+
+  /* BUTTONS */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%;
+    border: 2px solid var(--line);
+    background: var(--orange);
+    color: var(--ink);
+    padding: 14px 20px;
+    font-family: 'Anton', sans-serif;
+    font-size: 16px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: transform 0.08s, box-shadow 0.08s;
+    box-shadow: 4px 4px 0 var(--line);
+  }
+  .btn:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--line); }
+  .btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--line); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: 4px 4px 0 var(--line); }
+  .btn.secondary { background: var(--paper); color: var(--ink); }
+  .btn.small { padding: 8px 12px; font-size: 12px; box-shadow: 3px 3px 0 var(--line); width: auto; }
+  .btn.small:hover { box-shadow: 4px 4px 0 var(--line); }
+
+  /* LOADING */
+  .loading-card {
+    border: 2px solid var(--line);
+    background: var(--ink);
+    color: var(--paper);
+    padding: 20px;
+    margin-top: 18px;
+    text-align: center;
+  }
+  .loading-bar {
+    height: 4px; background: rgba(245,241,232,0.15);
+    margin: 14px auto 6px; max-width: 240px;
+    overflow: hidden;
+  }
+  .loading-bar::after {
+    content: ''; display: block; height: 100%; width: 40%;
+    background: var(--orange);
+    animation: slide 1.4s infinite ease-in-out;
+  }
+  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  .loading-msg { font-size: 12px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--orange); }
+
+  /* RESULTS */
+  .result-stack { margin-top: 18px; }
+  .phase {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    padding: 16px 0;
+    border-bottom: 1.5px dashed var(--ink-3);
+  }
+  .phase:last-of-type { border-bottom: none; }
+  .phase-stamp {
+    width: 56px; flex-shrink: 0;
+    text-align: center;
+    border: 2px solid var(--line);
+    padding: 6px 4px;
+    font-family: 'Anton', sans-serif;
+    line-height: 1;
+  }
+  .phase-stamp.dig { background: var(--amber-bg); color: var(--amber); }
+  .phase-stamp.pour { background: var(--blue-bg); color: var(--blue); }
+  .phase-stamp.warn { background: var(--red-bg); color: var(--red); }
+  .ps-num { font-size: 22px; }
+  .ps-mo { font-size: 9px; letter-spacing: 0.12em; margin-top: 2px; text-transform: uppercase; }
+  .phase-info { flex: 1; min-width: 0; }
+  .phase-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 2px;
+  }
+  .phase-title {
+    font-family: 'Anton', sans-serif;
+    font-size: 20px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+  }
+  .phase-meta {
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+  .badge {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border: 1.5px solid currentColor;
+    margin-top: 6px;
+  }
+  .badge.go { color: var(--green); background: var(--green-bg); }
+  .badge.warn { color: var(--red); background: var(--red-bg); }
+
+  /* FORECAST STRIP */
+  .strip-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 10px;
+  }
+  .strip-legend {
+    display: flex; gap: 12px; flex-wrap: wrap;
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    color: var(--ink-2); letter-spacing: 0.05em;
+  }
+  .leg-sw { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; margin-right: 4px; border: 1.5px solid var(--line); }
+  .strip {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  }
+  @media (max-width: 480px) { .strip { grid-template-columns: repeat(7, 1fr); gap: 3px; } }
+  .day {
+    border: 2px solid var(--line);
+    padding: 6px 2px 8px;
+    text-align: center;
+    background: var(--paper);
+    min-height: 88px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .day.dig { background: var(--amber-bg); border-color: var(--amber); border-width: 3px; }
+  .day.pour { background: var(--blue-bg); border-color: var(--blue); border-width: 3px; }
+  .day.rain { background: var(--blue-bg); }
+  .day.cold { background: var(--purple-bg); }
+  .day.past { opacity: 0.35; }
+  .d-name { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--ink-3); letter-spacing: 0.08em; text-transform: uppercase; }
+  .d-num { font-family: 'Anton', sans-serif; font-size: 18px; line-height: 1; margin: 2px 0 4px; }
+  .d-icon { font-size: 16px; line-height: 1; margin-bottom: 2px; }
+  .d-temp { font-family: 'JetBrains Mono', monospace; font-size: 10px; line-height: 1.2; color: var(--ink-2); }
+  .d-rain { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--ink-3); margin-top: 1px; }
+
+  /* RISKS */
+  .risks-card { border-color: var(--red); background: var(--red-bg); }
+  .risks-card .card-head { border-bottom-color: var(--red); }
+  .risks-card .card-title { color: var(--red); }
+  .risks-card .card-num { background: var(--red); color: var(--paper); }
+  .risk-list { list-style: none; padding: 0; }
+  .risk-list li { font-size: 13px; line-height: 1.5; padding: 6px 0 6px 22px; position: relative; color: var(--ink); }
+  .risk-list li::before {
+    content: '!'; position: absolute; left: 0; top: 6px;
+    width: 16px; height: 16px;
+    background: var(--red); color: var(--paper);
+    font-family: 'Anton', sans-serif; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .clean-card { border-color: var(--green); background: var(--green-bg); }
+  .clean-card .card-head { border-bottom-color: var(--green); }
+  .clean-card .card-title { color: var(--green); }
+  .clean-card .card-num { background: var(--green); color: var(--paper); }
+  .clean-msg { font-size: 13px; color: var(--ink); }
+
+  /* JOBS */
+  .job-row {
+    border: 2px solid var(--line);
+    background: var(--paper-2);
+    padding: 14px 16px;
+    margin-bottom: 10px;
+  }
+  .job-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .job-name { font-family: 'Anton', sans-serif; font-size: 18px; text-transform: uppercase; letter-spacing: 0.02em; }
+  .job-sub { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ink-3); letter-spacing: 0.08em; text-transform: uppercase; margin-top: 2px; }
+  .job-dates { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+  .job-date-block { font-size: 12px; }
+  .job-date-block strong { display: block; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; }
+  .job-date-block span { font-family: 'Manrope', sans-serif; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .job-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .job-empty { text-align: center; padding: 30px 16px; color: var(--ink-3); font-size: 13px; }
+
+  /* ABOUT */
+  .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 480px) { .about-grid { grid-template-columns: 1fr; } }
+  .about-tile { border: 2px solid var(--line); background: var(--paper); padding: 12px 14px; }
+  .about-tile h4 { font-family: 'Anton', sans-serif; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+  .about-tile p { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+
+  /* ERROR */
+  .err {
+    border: 2px solid var(--red);
+    background: var(--red-bg);
+    padding: 14px 16px;
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--red);
+  }
+  .err strong { font-family: 'Anton', sans-serif; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 4px; }
+
+  /* MISC */
+  .footer {
+    text-align: center;
+    margin-top: 28px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .help-text { font-size: 12px; color: var(--ink-2); margin-bottom: 12px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="container">
+
+  <header class="header">
+    <div class="header-meta">Job Site Planner · v1.0</div>
+    <h1>Concrete<br>Scheduler</h1>
+    <p>Live weather analysis for dig and pour days. No rain on compacted gravel, no rain on fresh concrete.</p>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="schedule">Schedule</button>
+    <button class="tab" data-tab="jobs">My Jobs</button>
+    <button class="tab" data-tab="about">About</button>
+  </nav>
+
+  <!-- SCHEDULE TAB -->
+  <section id="tab-schedule" class="section active">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-num">1</div>
+        <div class="card-title">Job Details</div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Job Name</label>
+          <input type="text" id="jobName" placeholder="e.g. Smith driveway" />
+        </div>
+        <div>
+          <label>City / Town</label>
+          <input type="text" id="location" placeholder="e.g. Etobicoke, ON" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Earliest Start</label>
+          <input type="date" id="startDate" />
+        </div>
+        <div>
+          <label>Job Type</label>
+          <select id="jobType">
+            <option value="driveway">Driveway</option>
+            <option value="foundation">Foundation</option>
+            <option value="patio">Patio / Pad</option>
+            <option value="sidewalk">Sidewalk</option>
+            <option value="basement">Basement Floor</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row single">
+        <div>
+          <label>Notes (optional)</label>
+          <textarea id="notes" placeholder="Crew size, truck count, access notes..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn" id="analyzeBtn">Analyze Weather &amp; Schedule</button>
+
+    <div id="loadingBox" style="display:none;">
+      <div class="loading-card">
+        <div class="loading-msg" id="loadingMsg">Connecting to forecast service</div>
+        <div class="loading-bar"></div>
+      </div>
+    </div>
+
+    <div id="resultBox"></div>
+  </section>
+
+  <!-- JOBS TAB -->
+  <section id="tab-jobs" class="section">
+    <div id="jobsList"></div>
+    <div id="jobsEmpty" class="job-empty">No saved jobs yet. Schedule one to see it here.</div>
+  </section>
+
+  <!-- ABOUT TAB -->
+  <section id="tab-about" class="section">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-num">i</div>
+        <div class="card-title">How It Works</div>
+      </div>
+      <p class="help-text">Tap "Analyze" and the app pulls the live 14-day forecast for your job location, then applies concrete-specific rules to recommend a Day 1 (dig + compact) and a pour day.</p>
+      <div class="about-grid">
+        <div class="about-tile">
+          <h4>Day 1 Rules</h4>
+          <p>No rain that day, no rain the day after (so compacted gravel doesn't pool water), and minimum overnight temp above 5°C.</p>
+        </div>
+        <div class="about-tile">
+          <h4>Pour Day Rules</h4>
+          <p>At least 2 days after Day 1, no rain that day or the day after (so fresh concrete cures clean), temp 5–32°C.</p>
+        </div>
+        <div class="about-tile">
+          <h4>Risk Flags</h4>
+          <p>Borderline rain probabilities, frost overnights, pour day temperatures that affect curing speed, and tight scheduling windows.</p>
+        </div>
+        <div class="about-tile">
+          <h4>Data Source</h4>
+          <p>Open-Meteo forecast API. Free, no signup, runs on the same models national weather services use.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div class="card-num">+</div>
+        <div class="card-title">What's Coming</div>
+      </div>
+      <p class="help-text">Planned upgrades: concrete volume calculator, crew assignment per phase, client text/email drafts, equipment checklist, and forecast change alerts before pour day.</p>
+    </div>
+  </section>
+
+  <div class="footer">Built for contractors · Forecast via Open-Meteo</div>
+
+</div>
+
+<script>
+const STORAGE_KEY = 'concrete_scheduler_jobs';
+const WMO = {
+  0:{i:'☀️',d:'Clear'}, 1:{i:'🌤',d:'Mostly clear'}, 2:{i:'⛅',d:'Partly cloudy'}, 3:{i:'☁️',d:'Overcast'},
+  45:{i:'🌫',d:'Fog'}, 48:{i:'🌫',d:'Rime fog'},
+  51:{i:'🌦',d:'Light drizzle'}, 53:{i:'🌦',d:'Drizzle'}, 55:{i:'🌧',d:'Heavy drizzle'},
+  56:{i:'🌨',d:'Freezing drizzle'}, 57:{i:'🌨',d:'Freezing drizzle'},
+  61:{i:'🌦',d:'Light rain'}, 63:{i:'🌧',d:'Rain'}, 65:{i:'🌧',d:'Heavy rain'},
+  66:{i:'🌨',d:'Freezing rain'}, 67:{i:'🌨',d:'Freezing rain'},
+  71:{i:'🌨',d:'Light snow'}, 73:{i:'❄️',d:'Snow'}, 75:{i:'❄️',d:'Heavy snow'},
+  77:{i:'🌨',d:'Snow grains'},
+  80:{i:'🌦',d:'Showers'}, 81:{i:'🌧',d:'Showers'}, 82:{i:'⛈',d:'Heavy showers'},
+  85:{i:'🌨',d:'Snow showers'}, 86:{i:'❄️',d:'Heavy snow showers'},
+  95:{i:'⛈',d:'Thunderstorm'}, 96:{i:'⛈',d:'Thunder + hail'}, 99:{i:'⛈',d:'Severe thunder'}
+};
+
+// ---------- INIT ----------
+function init() {
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  document.getElementById('startDate').value = d.toISOString().split('T')[0];
+
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.getElementById('analyzeBtn').addEventListener('click', analyzeWeather);
+  renderJobs();
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
+  if (tab === 'jobs') renderJobs();
+}
+
+// ---------- ANALYZE ----------
+async function analyzeWeather() {
+  const jobName = document.getElementById('jobName').value.trim();
+  const location = document.getElementById('location').value.trim();
+  const startDate = document.getElementById('startDate').value;
+  const jobType = document.getElementById('jobType').value;
+  const notes = document.getElementById('notes').value.trim();
+
+  if (!location) { alert('Please enter a city or town.'); return; }
+  if (!startDate) { alert('Please pick an earliest start date.'); return; }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  document.getElementById('loadingBox').style.display = 'block';
+  document.getElementById('resultBox').innerHTML = '';
+
+  try {
+    setLoadingMsg('Looking up ' + location);
+    const geo = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=' + encodeURIComponent(location));
+    if (!geo.ok) throw new Error('Geocoding failed (HTTP ' + geo.status + ')');
+    const geoData = await geo.json();
+    if (!geoData.results || !geoData.results.length) throw new Error('Could not find "' + location + '". Try adding province/state, e.g. "Etobicoke, Ontario".');
+    const place = geoData.results[0];
+    const placeName = [place.name, place.admin1, place.country_code].filter(Boolean).join(', ');
+
+    setLoadingMsg('Fetching 14-day forecast');
+    const fcUrl = 'https://api.open-meteo.com/v1/forecast'
+      + '?latitude=' + place.latitude
+      + '&longitude=' + place.longitude
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code'
+      + '&timezone=auto&forecast_days=14';
+    const fc = await fetch(fcUrl);
+    if (!fc.ok) throw new Error('Forecast failed (HTTP ' + fc.status + ')');
+    const fcData = await fc.json();
+
+    const days = fcData.daily.time.map((date, i) => ({
+      date,
+      tMax: fcData.daily.temperature_2m_max[i],
+      tMin: fcData.daily.temperature_2m_min[i],
+      precip: fcData.daily.precipitation_sum[i],
+      precipProb: fcData.daily.precipitation_probability_max[i] ?? 0,
+      wcode: fcData.daily.weather_code[i]
+    }));
+
+    setLoadingMsg('Analyzing weather windows');
+    await new Promise(r => setTimeout(r, 250));
+
+    const recommendation = computeSchedule(days, startDate);
+    document.getElementById('loadingBox').style.display = 'none';
+    btn.disabled = false;
+
+    renderResult(recommendation, days, jobName, placeName, jobType, startDate);
+
+    const job = {
+      id: Date.now(),
+      name: jobName || (placeName + ' ' + jobType),
+      location: placeName, type: jobType, notes,
+      day1: recommendation.day1 ? recommendation.day1.date : null,
+      pourDay: recommendation.pourDay ? recommendation.pourDay.date : null,
+      createdAt: new Date().toISOString()
+    };
+    saveJob(job);
+
+  } catch (e) {
+    document.getElementById('loadingBox').style.display = 'none';
+    btn.disabled = false;
+    document.getElementById('resultBox').innerHTML =
+      '<div class="err"><strong>Couldn\'t fetch the schedule</strong>' + escapeHtml(e.message || String(e)) + '</div>';
+  }
+}
+
+function setLoadingMsg(msg) { document.getElementById('loadingMsg').textContent = msg; }
+
+// ---------- LOGIC ----------
+function isDryDay(day) { return day.precip < 1.0 && day.precipProb < 50; }
+function isMildlyDry(day) { return day.precip < 2.5 && day.precipProb < 60; }
+function isWarmEnough(day) { return day.tMin > 5 && day.tMax > 8; }
+function isSafeForPour(day) { return day.tMin > 5 && day.tMax < 32; }
+
+function computeSchedule(days, startDateStr) {
+  const startable = days.filter(d => d.date >= startDateStr);
+
+  let day1 = null, day1Idx = -1;
+  for (let i = 0; i < startable.length - 1; i++) {
+    const a = startable[i], b = startable[i + 1];
+    if (isDryDay(a) && isDryDay(b) && isWarmEnough(a)) {
+      day1 = a; day1Idx = days.indexOf(a); break;
+    }
+  }
+  if (!day1) {
+    for (let i = 0; i < startable.length - 1; i++) {
+      const a = startable[i], b = startable[i + 1];
+      if (isMildlyDry(a) && isMildlyDry(b) && isWarmEnough(a)) {
+        day1 = a; day1Idx = days.indexOf(a); break;
+      }
+    }
+  }
+
+  let pourDay = null, pourDayIdx = -1;
+  if (day1Idx >= 0) {
+    for (let i = day1Idx + 2; i < days.length - 1; i++) {
+      const a = days[i], b = days[i + 1];
+      if (isDryDay(a) && isDryDay(b) && isSafeForPour(a)) {
+        pourDay = a; pourDayIdx = i; break;
+      }
+    }
+  }
+
+  const risks = [];
+  if (!day1) risks.push('No suitable Day 1 found in the next 14 days. Every potential window has rain or cold temps. Extend your start window or wait for a forecast update.');
+  if (day1 && !pourDay) risks.push('Day 1 was found, but no safe pour day in the remaining 14-day window. Wait for the next forecast update.');
+  if (day1 && day1.tMin < 8) risks.push('Day 1 overnight low (' + Math.round(day1.tMin) + '°C) is on the cool side. Watch for morning frost on the ground.');
+  if (pourDay && pourDay.tMax > 28) risks.push('Pour day high (' + Math.round(pourDay.tMax) + '°C) is warm. Plan for early morning pour, have water and curing compound ready, concrete will set fast.');
+  if (pourDay && pourDay.tMin < 8) risks.push('Pour day low (' + Math.round(pourDay.tMin) + '°C) is cool. Concrete will cure slowly. Use blankets overnight, consider an accelerator if forecast drops.');
+  if (day1Idx >= 0 && day1Idx + 1 < days.length) {
+    const next = days[day1Idx + 1];
+    if (next.precipProb >= 30 && next.precipProb < 50) {
+      risks.push('Day after Day 1 has ' + next.precipProb + '% rain probability — borderline. Re-check forecast morning of.');
+    }
+  }
+  if (day1 && pourDay && pourDayIdx - day1Idx > 6) {
+    risks.push('Pour day is ' + (pourDayIdx - day1Idx) + ' days after Day 1. Long gap between dig and pour means more weather risk in between.');
+  }
+
+  return { day1, day1Idx, pourDay, pourDayIdx, risks };
+}
+
+// ---------- RENDER ----------
+function renderResult(rec, days, jobName, location, jobType, startDate) {
+  const out = document.getElementById('resultBox');
+  let html = '<div class="result-stack">';
+
+  // Schedule card
+  html += '<div class="card"><div class="card-head"><div class="card-num">2</div><div class="card-title">Recommended Schedule</div></div>';
+  html += renderPhase('dig', '⛏', 'DAY 1', 'Dig + Gravel Compaction', rec.day1, !!rec.day1);
+  html += renderPhase('pour', '🚛', 'POUR DAY', 'Concrete Truck Day', rec.pourDay, !!rec.pourDay);
+  html += '</div>';
+
+  // 14-day strip
+  html += '<div class="card"><div class="card-head"><div class="card-num">3</div><div class="card-title">14-Day Forecast</div></div>';
+  html += '<div class="strip-legend" style="margin-bottom:10px;">';
+  html += '<span><span class="leg-sw" style="background:var(--amber-bg);border-color:var(--amber)"></span>Day 1</span>';
+  html += '<span><span class="leg-sw" style="background:var(--blue-bg);border-color:var(--blue)"></span>Pour day</span>';
+  html += '<span><span class="leg-sw" style="background:var(--blue-bg)"></span>Rain risk</span>';
+  html += '<span><span class="leg-sw" style="background:var(--purple-bg)"></span>Cold</span>';
+  html += '</div>';
+  html += '<div class="strip">';
+  days.forEach((d, i) => {
+    const dateObj = new Date(d.date + 'T12:00:00');
+    const wname = dateObj.toLocaleDateString('en', {weekday: 'short'}).slice(0, 3);
+    const dnum = dateObj.getDate();
+    const w = WMO[d.wcode] || {i:'?', d:'?'};
+    let cls = '';
+    if (rec.day1Idx === i) cls = 'dig';
+    else if (rec.pourDayIdx === i) cls = 'pour';
+    else if (d.tMin < 5) cls = 'cold';
+    else if (d.precip >= 1 || d.precipProb >= 50) cls = 'rain';
+    html += '<div class="day ' + cls + '" title="' + d.date + ': ' + w.d + ', ' + Math.round(d.tMin) + '–' + Math.round(d.tMax) + '°C, ' + d.precip.toFixed(1) + 'mm">';
+    html += '<div class="d-name">' + wname + '</div>';
+    html += '<div class="d-num">' + dnum + '</div>';
+    html += '<div class="d-icon">' + w.i + '</div>';
+    html += '<div class="d-temp">' + Math.round(d.tMax) + '°/' + Math.round(d.tMin) + '°</div>';
+    html += '<div class="d-rain">' + d.precipProb + '%</div>';
+    html += '</div>';
+  });
+  html += '</div></div>';
+
+  // Risks
+  if (rec.risks.length > 0) {
+    html += '<div class="card risks-card"><div class="card-head"><div class="card-num">!</div><div class="card-title">Risk Flags</div></div>';
+    html += '<ul class="risk-list">';
+    rec.risks.forEach(r => { html += '<li>' + escapeHtml(r) + '</li>'; });
+    html += '</ul></div>';
+  } else if (rec.day1 && rec.pourDay) {
+    html += '<div class="card clean-card"><div class="card-head"><div class="card-num">✓</div><div class="card-title">All Clear</div></div>';
+    html += '<p class="clean-msg">No major risks identified — clean window for both phases.</p></div>';
+  }
+
+  html += '</div>';
+  out.innerHTML = html;
+  out.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+function renderPhase(kind, icon, tag, title, day, ok) {
+  if (!ok || !day) {
+    return '<div class="phase"><div class="phase-stamp warn"><div class="ps-num">!</div><div class="ps-mo">N/A</div></div>'
+      + '<div class="phase-info"><div class="phase-tag">' + tag + '</div>'
+      + '<div class="phase-title">' + title + '</div>'
+      + '<div class="phase-meta">No safe window found in the 14-day forecast. See risk flags below.</div></div></div>';
+  }
+  const dateObj = new Date(day.date + 'T12:00:00');
+  const dnum = dateObj.getDate();
+  const dmo = dateObj.toLocaleDateString('en', {month: 'short'}).toUpperCase();
+  const fullDate = dateObj.toLocaleDateString('en', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
+  const w = WMO[day.wcode] || {d:'?'};
+  return '<div class="phase">'
+    + '<div class="phase-stamp ' + kind + '"><div class="ps-num">' + dnum + '</div><div class="ps-mo">' + dmo + '</div></div>'
+    + '<div class="phase-info">'
+    + '<div class="phase-tag">' + tag + ' · ' + icon + '</div>'
+    + '<div class="phase-title">' + title + '</div>'
+    + '<div class="phase-meta">' + fullDate + '<br>'
+    + w.d + ' · ' + Math.round(day.tMin) + '–' + Math.round(day.tMax) + '°C · '
+    + day.precip.toFixed(1) + 'mm rain (' + day.precipProb + '% chance)</div>'
+    + '<span class="badge go">Recommended</span>'
+    + '</div></div>';
+}
+
+// ---------- JOBS STORAGE ----------
+function getJobs() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch { return []; }
+}
+function saveJob(job) {
+  const jobs = getJobs();
+  jobs.unshift(job);
+  if (jobs.length > 50) jobs.length = 50;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(jobs)); } catch {}
+}
+function deleteJob(id) {
+  const jobs = getJobs().filter(j => j.id !== id);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(jobs)); } catch {}
+  renderJobs();
+}
+function renderJobs() {
+  const jobs = getJobs();
+  const list = document.getElementById('jobsList');
+  const empty = document.getElementById('jobsEmpty');
+  if (!jobs.length) { list.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  list.innerHTML = jobs.map(j => {
+    const created = new Date(j.createdAt).toLocaleDateString();
+    const day1Fmt = j.day1 ? new Date(j.day1 + 'T12:00:00').toLocaleDateString('en', {weekday:'short', month:'short', day:'numeric'}) : '—';
+    const pourFmt = j.pourDay ? new Date(j.pourDay + 'T12:00:00').toLocaleDateString('en', {weekday:'short', month:'short', day:'numeric'}) : '—';
+    return '<div class="job-row"><div class="job-head">'
+      + '<div><div class="job-name">' + escapeHtml(j.name) + '</div>'
+      + '<div class="job-sub">' + escapeHtml(j.location) + ' · ' + j.type + ' · saved ' + created + '</div></div></div>'
+      + '<div class="job-dates">'
+      + '<div class="job-date-block"><strong>Day 1</strong><span>' + day1Fmt + '</span></div>'
+      + '<div class="job-date-block"><strong>Pour</strong><span>' + pourFmt + '</span></div>'
+      + '</div>'
+      + '<div class="job-actions">'
+      + '<button class="btn small secondary" onclick="reuseJob(' + j.id + ')">Re-check</button>'
+      + '<button class="btn small secondary" onclick="if(confirm(\'Delete this job?\')) deleteJob(' + j.id + ')">Delete</button>'
+      + '</div></div>';
+  }).join('');
+}
+function reuseJob(id) {
+  const job = getJobs().find(j => j.id === id);
+  if (!job) return;
+  document.getElementById('jobName').value = job.name;
+  document.getElementById('location').value = job.location;
+  document.getElementById('jobType').value = job.type;
+  document.getElementById('notes').value = job.notes || '';
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  document.getElementById('startDate').value = d.toISOString().split('T')[0];
+  switchTab('schedule');
+  setTimeout(analyzeWeather, 100);
+}
+
+// ---------- UTIL ----------
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+init();
+</script>
+</body>
+</html>
